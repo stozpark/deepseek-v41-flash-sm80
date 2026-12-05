@@ -1,0 +1,55 @@
+name: Hy4 llama.cpp CUDA 13 SM80 compile
+on:
+  workflow_dispatch:
+  push:
+    branches: [hy4-llamacpp-sm80-cu13]
+    paths: ['hy4/llamacpp/source_manifest.json', 'hy4/llamacpp/compile_sm80.py', '.github/workflows/hy4-llamacpp-cuda.yml']
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [baseline, w2, w8, r2, r4, lid2, lid64]
+    container:
+      image: nvidia/cuda:13.0.2-devel-ubuntu24.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install build tools
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git cmake ninja-build build-essential python3 ca-certificates
+          nvcc --version
+      - uses: actions/checkout@v4
+      - name: Fetch and configure exact SM80 source
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          bash hy4/llamacpp/fetch_source.sh "$RUNNER_TEMP/upstream"
+          python3 hy4/llamacpp/prepare.py "$RUNNER_TEMP/upstream" --profile "$PROFILE"
+          python3 hy4/llamacpp/prepare.py "$RUNNER_TEMP/upstream" --profile "$PROFILE" --verify
+          cmake -S "$RUNNER_TEMP/upstream" -B "$RUNNER_TEMP/cuda" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_CUDA_ARCHITECTURES=80 -DGGML_CUDA=ON -DGGML_NATIVE=OFF -DGGML_CUDA_GRAPHS=ON -DGGML_CUDA_NCCL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_TOOLS=OFF -DLLAMA_BUILD_SERVER=OFF
+      - name: Native CUDA compile and resource analysis
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          case "$PROFILE" in
+            baseline) f=mmvq.cu,lightning-indexer.cu,dsv4-hc.cu ;;
+            lid*) f=lightning-indexer.cu ;;
+            *) f=mmvq.cu ;;
+          esac
+          python3 hy4/llamacpp/compile_sm80.py "$RUNNER_TEMP/cuda" "$RUNNER_TEMP/compile-results" --files "$f"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sm80-${{ matrix.profile }}
+          path: |
+            ${{ runner.temp }}/compile-results/*.log
+            ${{ runner.temp }}/compile-results/*.json
+            ${{ runner.temp }}/compile-results/*.txt
+          if-no-files-found: warn
