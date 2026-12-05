@@ -13,3 +13,5 @@
 - [Runner change CI 47532226345](https://github.com/stozpark/deepseek-v41-flash-sm80/actions/runs/47532226345): six Python unit tests passed, shell syntax failed due to a malformed LID regex quote. Fixed that exact line and removed premature PASS marker. Recheck new CI.
 
 - Phase 2: new native CUDA compile CI and experimental dsa/pf/tk/gate candidates. Added DSA old/new graph parity and exact long Top-K coverage. CI and physical CUDA results must be checked; no GPU execution claimed. The original baseline has an existing long-context sparse gather; dsa is a direct row-index optimization, not a new sparse attention algorithm.
+
+- Native CUDA 13.0.2 [run 47534725422](https://github.com/stozpark/deepseek-v41-flash-sm80/actions/runs/47534725422) on 0c07dcc: 7/7 baseline/MMVQ/LID compile jobs succeeded, real SM80 cubins and ptxas/cuobjdump reports (not GPU execution). New Phase 2 variants have separate compile run 47535166562. Added actual measured screening, held-out full-checkpoint teacher-forced quality gate and Nsight CSV aggregation. GPU/quality runs require the physical cluster and local checkpoint/corpus. No TPS result yet.

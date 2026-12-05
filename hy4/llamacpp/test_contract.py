@@ -49,6 +49,46 @@ class Contracts(unittest.TestCase):
         self.assertEqual(len(audit("node # 10 (MUL_MAT_ID): ffn ( 1 MB) [CPU x] use=1")),1)
         with self.assertRaises(RuntimeError): audit("no debug logs")
 
+    def test_perf_selection(self):
+        from autotune import perf_rows, score, eligible, full_score
+        cases=expected_cases()["quant"]
+        lines=[f"{op}("+",".join(f"{k}={v}" for k,v in params.items())+"): 10 runs - 2.00 us/run - sample"
+               for op,params in cases]
+        base=perf_rows("\n".join(lines),"quant")
+        faster=perf_rows("\n".join(x.replace("2.00","1.50") for x in lines),"quant")
+        metric=score(base,faster,"quant")
+        self.assertAlmostEqual(metric["geomean_speedup"],4/3)
+        self.assertTrue(eligible(metric))
+        self.assertFalse(eligible(dict(metric,worst_case=.7)))
+        self.assertAlmostEqual(full_score({"512":{"speedup":2},"4096":{"speedup":.5}})["geomean_speedup"],1.)
+
+    def test_quality_gate(self):
+        from quality import parse_quality, accepted, check_logits
+        import tempfile
+        import struct
+        from pathlib import Path
+        log="Mean KLD: 0.000123 +/- 0.000001\nMean ln(PPL(Q)/PPL(base)) : -0.00010\nSame top p: 99.5 +/- 0.1 %"
+        self.assertTrue(accepted(parse_quality(log)))
+        self.assertFalse(accepted(parse_quality(log.replace("99.5","90.0"))))
+        with self.assertRaises(RuntimeError): parse_quality("no metrics")
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"logits"
+            c,v,n=256,1024,2
+            nv=2*((v+1)//2)+4
+            with path.open("wb") as f:
+                f.write(b"_logits_"+struct.pack("<Iii",c,v,n))
+                f.truncate(20+4*n*c+2*n*nv*(c-1-c//2))
+            self.assertEqual(check_logits(path,c,n)["scored_tokens"],254)
+            with self.assertRaises(RuntimeError):check_logits(path,c,1)
+
+    def test_profile_report(self):
+        from profile_report import parse
+        csv="Time (%),Total Time (ns),Instances,Name\n70,700,10,mul_mat_vec_q\n30,300,5,flash_attn_ext_f16\n"
+        rows=parse(csv)
+        self.assertAlmostEqual(rows["quant_decode"]["fraction"],.7)
+        self.assertEqual(rows["attention"]["launches"],5)
+        with self.assertRaises(RuntimeError):parse("not a profile")
+
 
 if __name__=="__main__":
     unittest.main()

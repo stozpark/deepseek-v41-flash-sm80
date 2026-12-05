@@ -161,3 +161,49 @@ not evidence that any SM80 benchmark has been executed.
 
 All profiles remain opt-in. Use the original source baseline with the
 same model and flags. No validated throughput claim.
+
+## Automatically select fast profiles on eight A100s
+
+```bash
+export CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7
+python3 autotune.py --model /models/Hy4-Q4_K_M.gguf \
+  --corpus /data/heldout-code-and-text.txt \
+  --work /scratch/hy4-llama-v2 --out results/autotune-v2
+```
+
+The held-out corpus should contain at least 2 x 8704 model tokens; no
+download or upload is performed. Native compile + every required GPU
+correctness case precede microbench screening. Kernel candidates are
+screened using actual single-token timings (geometric mean >=1.02 and
+worst-case >=0.90). Graph-only/combined/selected-kernel variants receive
+matched full-model ABBA at 512,4096,32768 cached depths. Finalists must
+improve geometric mean >=1.03 without >3% slowdown at any depth. This
+is an engineering screen, not a statistically significant speed claim.
+Baseline remains a possible winner. Without --corpus the result is
+explicitly PROVISIONAL, never logit-gated.
+
+The quality gate uses actual llama-perplexity baseline saved logits,
+checks binary completeness, reruns an unchanged baseline self-control,
+then compares candidate teacher-forced logits with ubatch=1 at 512 and
+8704 contexts. This exercises the decode MMVQ and crosses 2048/8192
+physical-span transitions. Limits: mean KL <=0.01 nats, |log PPL ratio|
+<=0.01, same top token >=98%. These are conservative proposed limits,
+not validated task accuracy; compressed baseline log-probs are not
+full precision. Do not relax a failed control or silently bypass it.
+Teacher forcing long sequences can be expensive. Preserve state.json
+and full logs; no automatic model deployment is performed.
+
+For kernel attribution, run Nsight Systems on the exact recorded bench
+command with a short generation, export a CUDA GPU kernel summary
+(`nsys stats --report cuda_gpu_kern_sum --format csv trace.nsys-rep`),
+and pass that CSV to `python3 profile_report.py summary.csv`.
+Aggregate kernel durations may overlap across GPUs and can include
+initialization/prefill; they are not critical-path time. Isolate decode
+before making kernel-level performance conclusions.
+
+Do not turn on Hy4 tensor split by removing the architecture guard.
+Its MLA head partitions, replicated indexer/shared indices, iHC residual
+state, expert sharding and all-reduce require a separate distributed
+implementation and actual NVLink profiling. Existing row split can be
+compared via run_sm80.sh but unsupported heavy ops fail placement audit.
+DFly2 and more aggressive quantization are outside matched Q4_K_M gates.
