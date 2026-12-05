@@ -1,0 +1,250 @@
+{
+  "source_repo": "https://github.com/Little0o0/llama.cpp.git",
+  "source_commit": "f8d4cc414546b8320a281f4c1364aba5f07d4149",
+  "blobs": {
+    "src/models/hy-v4.cpp": "c1de377da944ce3ed2fde7260f9ba2604fadffab",
+    "ggml/src/ggml-cuda/mmvq.cu": "612d3e313b2526364dfe7e0f8597152ed5ccfb4a",
+    "ggml/src/ggml-cuda/lightning-indexer.cu": "b7939243b74b126eee2b3c1e2d57849853d4e2b3",
+    "tests/test-backend-ops.cpp": "b20e0d3fe76ed20a13e230a871b249f167168411",
+    "tests/CMakeLists.txt": "0b7e8e4a9b35203babe810c1cfb4bb0c14d6f1ea"
+  },
+  "patches": {
+    "hc": [
+      {
+        "path": "src/models/hy-v4.cpp",
+        "edits": [
+          [
+            "    return { hy_v4_hc_reduce(ctx0, x, pre, hc, n_embd, nt, x->type), post };",
+            "    // Reuse the existing portable GGML HC reduction; preserve the original\n    // FP32 arithmetic and cast boundary. The scheduler probe can disable it.\n    if (cparams.fused_dsv4_hc_pre && il >= 0) {\n        ggml_tensor * xf = x->type == GGML_TYPE_F32 ? x : ggml_cast(ctx0, x, GGML_TYPE_F32);\n        ggml_tensor * wf = pre->type == GGML_TYPE_F32 ? pre : ggml_cast(ctx0, pre, GGML_TYPE_F32);\n        ggml_tensor * out = ggml_dsv4_hc_pre(ctx0, xf, wf);\n        res->add_fused_node({LLM_FUSED_OP_DSV4_HC_PRE, out, il});\n        return { ggml_cast(ctx0, out, x->type), post };\n    }\n    return { hy_v4_hc_reduce(ctx0, x, pre, hc, n_embd, nt, x->type), post };"
+          ],
+          [
+            "    GGML_UNUSED(il);\n    const int64_t hc = hparams.dsv4_hc_mult;\n    const int64_t nt = x->ne[1];",
+            "    const int64_t hc = hparams.dsv4_hc_mult;\n    const int64_t nt = x->ne[1];"
+          ],
+          [
+            "    ggml_tensor * res_f32  = ggml_cast(ctx0, residual, GGML_TYPE_F32);\n\n    ggml_tensor * out = nullptr;",
+            "    ggml_tensor * res_f32  = ggml_cast(ctx0, residual, GGML_TYPE_F32);\n\n    // Hy4 uses identity hyper-connections, NOT DeepSeek's learned comb.\n    // comb=nullptr is the existing identity fast path; no new CUDA op.\n    if (cparams.fused_dsv4_hc_post && il >= 0) {\n        ggml_tensor * fused = ggml_dsv4_hc_post(ctx0, x_f32, res_f32, post_f32, nullptr);\n        res->add_fused_node({LLM_FUSED_OP_DSV4_HC_POST, fused, il});\n        return ggml_cast(ctx0, fused, residual->type);\n    }\n\n    ggml_tensor * out = nullptr;"
+          ]
+        ]
+      }
+    ],
+    "w2": [
+      {
+        "path": "ggml/src/ggml-cuda/mmvq.cu",
+        "edits": [
+          [
+            "    MMVQ_PARAMETERS_GB10\n};",
+            "    MMVQ_PARAMETERS_GB10,\n    MMVQ_PARAMETERS_HY4_SM80\n};"
+          ],
+          [
+            "#elif __CUDA_ARCH__ == GGML_CUDA_CC_GB10\n    return MMVQ_PARAMETERS_GB10;",
+            "#elif __CUDA_ARCH__ == GGML_CUDA_CC_AMPERE\n    return MMVQ_PARAMETERS_HY4_SM80;\n#elif __CUDA_ARCH__ == GGML_CUDA_CC_GB10\n    return MMVQ_PARAMETERS_GB10;"
+          ],
+          [
+            "    if (GGML_CUDA_CC_IS_NVIDIA(cc) && ggml_cuda_highest_compiled_arch(cc) == GGML_CUDA_CC_GB10) {",
+            "    if (GGML_CUDA_CC_IS_NVIDIA(cc) && ggml_cuda_highest_compiled_arch(cc) == GGML_CUDA_CC_AMPERE) {\n        return MMVQ_PARAMETERS_HY4_SM80;\n    }\n    if (GGML_CUDA_CC_IS_NVIDIA(cc) && ggml_cuda_highest_compiled_arch(cc) == GGML_CUDA_CC_GB10) {"
+          ],
+          [
+            "static constexpr __host__ __device__ int calc_nwarps(ggml_type type, int ncols_dst, mmvq_parameter_table_id table_id, bool small_k = false, bool halve_iters = false) {\n    if (table_id == MMVQ_PARAMETERS_GENERIC) {",
+            "// Candidate variant w2: 2 warps, 1 output row(s). Use the existing\n// compile-time halve_iters tag as the SM80 tuning tag, never change the\n// generic path or the small-K path. Host and device share this table.\nstatic constexpr __host__ __device__ bool hy4_sm80_quant(ggml_type type) {\n    return type == GGML_TYPE_Q4_K || type == GGML_TYPE_Q5_K || type == GGML_TYPE_Q6_K;\n}\nstatic constexpr int HY4_SM80_RPB = 1;\n\nstatic constexpr __host__ __device__ int calc_nwarps(ggml_type type, int ncols_dst, mmvq_parameter_table_id table_id, bool small_k = false, bool halve_iters = false) {\n    if (table_id == MMVQ_PARAMETERS_HY4_SM80) {\n        if (ncols_dst == 1 && !small_k && halve_iters && hy4_sm80_quant(type)) {\n            return 2;\n        }\n        table_id = MMVQ_PARAMETERS_GENERIC;\n    }\n    if (table_id == MMVQ_PARAMETERS_GENERIC) {"
+          ],
+          [
+            "static constexpr __host__ __device__ int calc_rows_per_block(ggml_type type, int ncols_dst, int table_id, bool small_k = false, int nwarps = 1) {\n    if (table_id == MMVQ_PARAMETERS_GENERIC",
+            "static constexpr __host__ __device__ int calc_rows_per_block(ggml_type type, int ncols_dst, int table_id, bool small_k = false, int nwarps = 1, bool tuned = false) {\n    if (table_id == MMVQ_PARAMETERS_HY4_SM80) {\n        if (ncols_dst == 1 && !small_k && tuned && hy4_sm80_quant(type)) {\n            return HY4_SM80_RPB;\n        }\n        table_id = MMVQ_PARAMETERS_GENERIC;\n    }\n    if (table_id == MMVQ_PARAMETERS_GENERIC"
+          ],
+          [
+            "constexpr int rows_per_cuda_block = calc_rows_per_block(type, ncols_dst, table_id, small_k, nwarps);",
+            "constexpr int rows_per_cuda_block = calc_rows_per_block(type, ncols_dst, table_id, small_k, nwarps, halve_iters);"
+          ],
+          [
+            "const int rpb = calc_rows_per_block(type, ncols_dst, table_id, small_k, nwarps);",
+            "const int rpb = calc_rows_per_block(type, ncols_dst, table_id, small_k, nwarps, halve_iters);"
+          ],
+          [
+            "        if (table_id != MMVQ_PARAMETERS_GB10) {\n            return false;\n        }",
+            "        if (table_id == MMVQ_PARAMETERS_HY4_SM80) {\n            // Only the full rows of the actual matrix, including routed and\n            // shared experts with identical shapes. Never introduce a partial\n            // last CTA or alter the multi-token path.\n            return hy4_sm80_quant(type) && ncols_x >= 2048 &&\n                nrows_x % HY4_SM80_RPB == 0;\n        }\n        if (table_id != MMVQ_PARAMETERS_GB10) {\n            return false;\n        }"
+          ],
+          [
+            "                constexpr bool c_promoted =\n                    calc_nwarps(type, c_ncols_dst, MMVQ_PARAMETERS_GB10, false, true) !=\n                    calc_nwarps(type, c_ncols_dst, MMVQ_PARAMETERS_GB10, false, false);",
+            "                constexpr bool c_promoted = hy4_sm80_quant(type) ||\n                    calc_nwarps(type, c_ncols_dst, MMVQ_PARAMETERS_GB10, false, true) !=\n                    calc_nwarps(type, c_ncols_dst, MMVQ_PARAMETERS_GB10, false, false);"
+          ]
+        ]
+      }
+    ],
+    "w8": [
+      {
+        "path": "ggml/src/ggml-cuda/mmvq.cu",
+        "edits": [
+          [
+            "    MMVQ_PARAMETERS_GB10\n};",
+            "    MMVQ_PARAMETERS_GB10,\n    MMVQ_PARAMETERS_HY4_SM80\n};"
+          ],
+          [
+            "#elif __CUDA_ARCH__ == GGML_CUDA_CC_GB10\n    return MMVQ_PARAMETERS_GB10;",
+            "#elif __CUDA_ARCH__ == GGML_CUDA_CC_AMPERE\n    return MMVQ_PARAMETERS_HY4_SM80;\n#elif __CUDA_ARCH__ == GGML_CUDA_CC_GB10\n    return MMVQ_PARAMETERS_GB10;"
+          ],
+          [
+            "    if (GGML_CUDA_CC_IS_NVIDIA(cc) && ggml_cuda_highest_compiled_arch(cc) == GGML_CUDA_CC_GB10) {",
+            "    if (GGML_CUDA_CC_IS_NVIDIA(cc) && ggml_cuda_highest_compiled_arch(cc) == GGML_CUDA_CC_AMPERE) {\n        return MMVQ_PARAMETERS_HY4_SM80;\n    }\n    if (GGML_CUDA_CC_IS_NVIDIA(cc) && ggml_cuda_highest_compiled_arch(cc) == GGML_CUDA_CC_GB10) {"
+          ],
+          [
+            "static constexpr __host__ __device__ int calc_nwarps(ggml_type type, int ncols_dst, mmvq_parameter_table_id table_id, bool small_k = false, bool halve_iters = false) {\n    if (table_id == MMVQ_PARAMETERS_GENERIC) {",
+            "// Candidate variant w8: 8 warps, 1 output row(s). Use the existing\n// compile-time halve_iters tag as the SM80 tuning tag, never change the\n// generic path or the small-K path. Host and device share this table.\nstatic constexpr __host__ __device__ bool hy4_sm80_quant(ggml_type type) {\n    return type == GGML_TYPE_Q4_K || type == GGML_TYPE_Q5_K || type == GGML_TYPE_Q6_K;\n}\nstatic constexpr int HY4_SM80_RPB = 1;\n\nstatic constexpr __host__ __device__ int calc_nwarps(ggml_type type, int ncols_dst, mmvq_parameter_table_id table_id, bool small_k = false, bool halve_iters = false) {\n    if (table_id == MMVQ_PARAMETERS_HY4_SM80) {\n        if (ncols_dst == 1 && !small_k && halve_iters && hy4_sm80_quant(type)) {\n            return 8;\n        }\n        table_id = MMVQ_PARAMETERS_GENERIC;\n    }\n    if (table_id == MMVQ_PARAMETERS_GENERIC) {"
+          ],
+          [
+            "static constexpr __host__ __device__ int calc_rows_per_block(ggml_type type, int ncols_dst, int table_id, bool small_k = false, int nwarps = 1) {\n    if (table_id == MMVQ_PARAMETERS_GENERIC",
+            "static constexpr __host__ __device__ int calc_rows_per_block(ggml_type type, int ncols_dst, int table_id, bool small_k = false, int nwarps = 1, bool tuned = false) {\n    if (table_id == MMVQ_PARAMETERS_HY4_SM80) {\n        if (ncols_dst == 1 && !small_k && tuned && hy4_sm80_quant(type)) {\n            return HY4_SM80_RPB;\n        }\n        table_id = MMVQ_PARAMETERS_GENERIC;\n    }\n    if (table_id == MMVQ_PARAMETERS_GENERIC"
+          ],
+          [
+            "constexpr int rows_per_cuda_block = calc_rows_per_block(type, ncols_dst, table_id, small_k, nwarps);",
+            "constexpr int rows_per_cuda_block = calc_rows_per_block(type, ncols_dst, table_id, small_k, nwarps, halve_iters);"
+          ],
+          [
+            "const int rpb = calc_rows_per_block(type, ncols_dst, table_id, small_k, nwarps);",
+            "const int rpb = calc_rows_per_block(type, ncols_dst, table_id, small_k, nwarps, halve_iters);"
+          ],
+          [
+            "        if (table_id != MMVQ_PARAMETERS_GB10) {\n            return false;\n        }",
+            "        if (table_id == MMVQ_PARAMETERS_HY4_SM80) {\n            // Only the full rows of the actual matrix, including routed and\n            // shared experts with identical shapes. Never introduce a partial\n            // last CTA or alter the multi-token path.\n            return hy4_sm80_quant(type) && ncols_x >= 2048 &&\n                nrows_x % HY4_SM80_RPB == 0;\n        }\n        if (table_id != MMVQ_PARAMETERS_GB10) {\n            return false;\n        }"
+          ],
+          [
+            "                constexpr bool c_promoted =\n                    calc_nwarps(type, c_ncols_dst, MMVQ_PARAMETERS_GB10, false, true) !=\n                    calc_nwarps(type, c_ncols_dst, MMVQ_PARAMETERS_GB10, false, false);",
+            "                constexpr bool c_promoted = hy4_sm80_quant(type) ||\n                    calc_nwarps(type, c_ncols_dst, MMVQ_PARAMETERS_GB10, false, true) !=\n                    calc_nwarps(type, c_ncols_dst, MMVQ_PARAMETERS_GB10, false, false);"
+          ]
+        ]
+      }
+    ],
+    "r2": [
+      {
+        "path": "ggml/src/ggml-cuda/mmvq.cu",
+        "edits": [
+          [
+            "    MMVQ_PARAMETERS_GB10\n};",
+            "    MMVQ_PARAMETERS_GB10,\n    MMVQ_PARAMETERS_HY4_SM80\n};"
+          ],
+          [
+            "#elif __CUDA_ARCH__ == GGML_CUDA_CC_GB10\n    return MMVQ_PARAMETERS_GB10;",
+            "#elif __CUDA_ARCH__ == GGML_CUDA_CC_AMPERE\n    return MMVQ_PARAMETERS_HY4_SM80;\n#elif __CUDA_ARCH__ == GGML_CUDA_CC_GB10\n    return MMVQ_PARAMETERS_GB10;"
+          ],
+          [
+            "    if (GGML_CUDA_CC_IS_NVIDIA(cc) && ggml_cuda_highest_compiled_arch(cc) == GGML_CUDA_CC_GB10) {",
+            "    if (GGML_CUDA_CC_IS_NVIDIA(cc) && ggml_cuda_highest_compiled_arch(cc) == GGML_CUDA_CC_AMPERE) {\n        return MMVQ_PARAMETERS_HY4_SM80;\n    }\n    if (GGML_CUDA_CC_IS_NVIDIA(cc) && ggml_cuda_highest_compiled_arch(cc) == GGML_CUDA_CC_GB10) {"
+          ],
+          [
+            "static constexpr __host__ __device__ int calc_nwarps(ggml_type type, int ncols_dst, mmvq_parameter_table_id table_id, bool small_k = false, bool halve_iters = false) {\n    if (table_id == MMVQ_PARAMETERS_GENERIC) {",
+            "// Candidate variant r2: 4 warps, 2 output row(s). Use the existing\n// compile-time halve_iters tag as the SM80 tuning tag, never change the\n// generic path or the small-K path. Host and device share this table.\nstatic constexpr __host__ __device__ bool hy4_sm80_quant(ggml_type type) {\n    return type == GGML_TYPE_Q4_K || type == GGML_TYPE_Q5_K || type == GGML_TYPE_Q6_K;\n}\nstatic constexpr int HY4_SM80_RPB = 2;\n\nstatic constexpr __host__ __device__ int calc_nwarps(ggml_type type, int ncols_dst, mmvq_parameter_table_id table_id, bool small_k = false, bool halve_iters = false) {\n    if (table_id == MMVQ_PARAMETERS_HY4_SM80) {\n        if (ncols_dst == 1 && !small_k && halve_iters && hy4_sm80_quant(type)) {\n            return 4;\n        }\n        table_id = MMVQ_PARAMETERS_GENERIC;\n    }\n    if (table_id == MMVQ_PARAMETERS_GENERIC) {"
+          ],
+          [
+            "static constexpr __host__ __device__ int calc_rows_per_block(ggml_type type, int ncols_dst, int table_id, bool small_k = false, int nwarps = 1) {\n    if (table_id == MMVQ_PARAMETERS_GENERIC",
+            "static constexpr __host__ __device__ int calc_rows_per_block(ggml_type type, int ncols_dst, int table_id, bool small_k = false, int nwarps = 1, bool tuned = false) {\n    if (table_id == MMVQ_PARAMETERS_HY4_SM80) {\n        if (ncols_dst == 1 && !small_k && tuned && hy4_sm80_quant(type)) {\n            return HY4_SM80_RPB;\n        }\n        table_id = MMVQ_PARAMETERS_GENERIC;\n    }\n    if (table_id == MMVQ_PARAMETERS_GENERIC"
+          ],
+          [
+            "constexpr int rows_per_cuda_block = calc_rows_per_block(type, ncols_dst, table_id, small_k, nwarps);",
+            "constexpr int rows_per_cuda_block = calc_rows_per_block(type, ncols_dst, table_id, small_k, nwarps, halve_iters);"
+          ],
+          [
+            "const int rpb = calc_rows_per_block(type, ncols_dst, table_id, small_k, nwarps);",
+            "const int rpb = calc_rows_per_block(type, ncols_dst, table_id, small_k, nwarps, halve_iters);"
+          ],
+          [
+            "        if (table_id != MMVQ_PARAMETERS_GB10) {\n            return false;\n        }",
+            "        if (table_id == MMVQ_PARAMETERS_HY4_SM80) {\n            // Only the full rows of the actual matrix, including routed and\n            // shared experts with identical shapes. Never introduce a partial\n            // last CTA or alter the multi-token path.\n            return hy4_sm80_quant(type) && ncols_x >= 2048 &&\n                nrows_x % HY4_SM80_RPB == 0;\n        }\n        if (table_id != MMVQ_PARAMETERS_GB10) {\n            return false;\n        }"
+          ],
+          [
+            "                constexpr bool c_promoted =\n                    calc_nwarps(type, c_ncols_dst, MMVQ_PARAMETERS_GB10, false, true) !=\n                    calc_nwarps(type, c_ncols_dst, MMVQ_PARAMETERS_GB10, false, false);",
+            "                constexpr bool c_promoted = hy4_sm80_quant(type) ||\n                    calc_nwarps(type, c_ncols_dst, MMVQ_PARAMETERS_GB10, false, true) !=\n                    calc_nwarps(type, c_ncols_dst, MMVQ_PARAMETERS_GB10, false, false);"
+          ]
+        ]
+      }
+    ],
+    "r4": [
+      {
+        "path": "ggml/src/ggml-cuda/mmvq.cu",
+        "edits": [
+          [
+            "    MMVQ_PARAMETERS_GB10\n};",
+            "    MMVQ_PARAMETERS_GB10,\n    MMVQ_PARAMETERS_HY4_SM80\n};"
+          ],
+          [
+            "#elif __CUDA_ARCH__ == GGML_CUDA_CC_GB10\n    return MMVQ_PARAMETERS_GB10;",
+            "#elif __CUDA_ARCH__ == GGML_CUDA_CC_AMPERE\n    return MMVQ_PARAMETERS_HY4_SM80;\n#elif __CUDA_ARCH__ == GGML_CUDA_CC_GB10\n    return MMVQ_PARAMETERS_GB10;"
+          ],
+          [
+            "    if (GGML_CUDA_CC_IS_NVIDIA(cc) && ggml_cuda_highest_compiled_arch(cc) == GGML_CUDA_CC_GB10) {",
+            "    if (GGML_CUDA_CC_IS_NVIDIA(cc) && ggml_cuda_highest_compiled_arch(cc) == GGML_CUDA_CC_AMPERE) {\n        return MMVQ_PARAMETERS_HY4_SM80;\n    }\n    if (GGML_CUDA_CC_IS_NVIDIA(cc) && ggml_cuda_highest_compiled_arch(cc) == GGML_CUDA_CC_GB10) {"
+          ],
+          [
+            "static constexpr __host__ __device__ int calc_nwarps(ggml_type type, int ncols_dst, mmvq_parameter_table_id table_id, bool small_k = false, bool halve_iters = false) {\n    if (table_id == MMVQ_PARAMETERS_GENERIC) {",
+            "// Candidate variant r4: 4 warps, 4 output row(s). Use the existing\n// compile-time halve_iters tag as the SM80 tuning tag, never change the\n// generic path or the small-K path. Host and device share this table.\nstatic constexpr __host__ __device__ bool hy4_sm80_quant(ggml_type type) {\n    return type == GGML_TYPE_Q4_K || type == GGML_TYPE_Q5_K || type == GGML_TYPE_Q6_K;\n}\nstatic constexpr int HY4_SM80_RPB = 4;\n\nstatic constexpr __host__ __device__ int calc_nwarps(ggml_type type, int ncols_dst, mmvq_parameter_table_id table_id, bool small_k = false, bool halve_iters = false) {\n    if (table_id == MMVQ_PARAMETERS_HY4_SM80) {\n        if (ncols_dst == 1 && !small_k && halve_iters && hy4_sm80_quant(type)) {\n            return 4;\n        }\n        table_id = MMVQ_PARAMETERS_GENERIC;\n    }\n    if (table_id == MMVQ_PARAMETERS_GENERIC) {"
+          ],
+          [
+            "static constexpr __host__ __device__ int calc_rows_per_block(ggml_type type, int ncols_dst, int table_id, bool small_k = false, int nwarps = 1) {\n    if (table_id == MMVQ_PARAMETERS_GENERIC",
+            "static constexpr __host__ __device__ int calc_rows_per_block(ggml_type type, int ncols_dst, int table_id, bool small_k = false, int nwarps = 1, bool tuned = false) {\n    if (table_id == MMVQ_PARAMETERS_HY4_SM80) {\n        if (ncols_dst == 1 && !small_k && tuned && hy4_sm80_quant(type)) {\n            return HY4_SM80_RPB;\n        }\n        table_id = MMVQ_PARAMETERS_GENERIC;\n    }\n    if (table_id == MMVQ_PARAMETERS_GENERIC"
+          ],
+          [
+            "constexpr int rows_per_cuda_block = calc_rows_per_block(type, ncols_dst, table_id, small_k, nwarps);",
+            "constexpr int rows_per_cuda_block = calc_rows_per_block(type, ncols_dst, table_id, small_k, nwarps, halve_iters);"
+          ],
+          [
+            "const int rpb = calc_rows_per_block(type, ncols_dst, table_id, small_k, nwarps);",
+            "const int rpb = calc_rows_per_block(type, ncols_dst, table_id, small_k, nwarps, halve_iters);"
+          ],
+          [
+            "        if (table_id != MMVQ_PARAMETERS_GB10) {\n            return false;\n        }",
+            "        if (table_id == MMVQ_PARAMETERS_HY4_SM80) {\n            // Only the full rows of the actual matrix, including routed and\n            // shared experts with identical shapes. Never introduce a partial\n            // last CTA or alter the multi-token path.\n            return hy4_sm80_quant(type) && ncols_x >= 2048 &&\n                nrows_x % HY4_SM80_RPB == 0;\n        }\n        if (table_id != MMVQ_PARAMETERS_GB10) {\n            return false;\n        }"
+          ],
+          [
+            "                constexpr bool c_promoted =\n                    calc_nwarps(type, c_ncols_dst, MMVQ_PARAMETERS_GB10, false, true) !=\n                    calc_nwarps(type, c_ncols_dst, MMVQ_PARAMETERS_GB10, false, false);",
+            "                constexpr bool c_promoted = hy4_sm80_quant(type) ||\n                    calc_nwarps(type, c_ncols_dst, MMVQ_PARAMETERS_GB10, false, true) !=\n                    calc_nwarps(type, c_ncols_dst, MMVQ_PARAMETERS_GB10, false, false);"
+          ]
+        ]
+      }
+    ],
+    "lid2": [
+      {
+        "path": "ggml/src/ggml-cuda/lightning-indexer.cu",
+        "edits": [
+          [
+            "    } else if (n_embd == 128 && n_head == 32) {\n        if ((turing_mma_available(cc) || amd_mfma_available(cc) || amd_wmma_available(cc)) && k->type != GGML_TYPE_F32 && k->type != GGML_TYPE_BF16) {\n            constexpr int K_VECS_PER_BLOCK = 32;\n            constexpr int WARPS_PER_BLOCK  = 4;\n\n            dim3 block(ggml_cuda_info().devices[device].warp_size, WARPS_PER_BLOCK);\n            int num_kv_blocks = (n_kv + (K_VECS_PER_BLOCK) - 1) / (K_VECS_PER_BLOCK);\n            dim3 grid(num_kv_blocks, n_batch, n_stream);\n\n            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_F16)\n            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q4_0)\n            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q4_1)\n            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q5_0)\n            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q5_1)\n            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q8_0)\n            GGML_ABORT(\"fatal error\");\n",
+            "    } else if (n_embd == 128 && n_head == 32) {\n        if ((turing_mma_available(cc) || amd_mfma_available(cc) || amd_wmma_available(cc)) && k->type != GGML_TYPE_F32 && k->type != GGML_TYPE_BF16) {\n            // SM80-only candidate; leave other architectures and the F32/BF16 vector path unchanged.\n            if (cc == GGML_CUDA_CC_AMPERE && ggml_cuda_highest_compiled_arch(cc) == GGML_CUDA_CC_AMPERE) {\n                constexpr int K_VECS_PER_BLOCK = 32;\n                constexpr int WARPS_PER_BLOCK  = 2;\n    \n                dim3 block(ggml_cuda_info().devices[device].warp_size, WARPS_PER_BLOCK);\n                int num_kv_blocks = (n_kv + (K_VECS_PER_BLOCK) - 1) / (K_VECS_PER_BLOCK);\n                dim3 grid(num_kv_blocks, n_batch, n_stream);\n    \n                LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_F16)\n                LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q4_0)\n                LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q4_1)\n                LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q5_0)\n                LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q5_1)\n                LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q8_0)\n                GGML_ABORT(\"fatal error\");\n                return;\n            }\n            constexpr int K_VECS_PER_BLOCK = 32;\n            constexpr int WARPS_PER_BLOCK  = 4;\n\n            dim3 block(ggml_cuda_info().devices[device].warp_size, WARPS_PER_BLOCK);\n            int num_kv_blocks = (n_kv + (K_VECS_PER_BLOCK) - 1) / (K_VECS_PER_BLOCK);\n            dim3 grid(num_kv_blocks, n_batch, n_stream);\n\n            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_F16)\n            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q4_0)\n            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q4_1)\n            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q5_0)\n            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q5_1)\n            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q8_0)\n            GGML_ABORT(\"fatal error\");\n"
+          ]
+        ]
+      }
+    ],
+    "lid64": [
+      {
+        "path": "ggml/src/ggml-cuda/lightning-indexer.cu",
+        "edits": [
+          [
+            "    } else if (n_embd == 128 && n_head == 32) {\n        if ((turing_mma_available(cc) || amd_mfma_available(cc) || amd_wmma_available(cc)) && k->type != GGML_TYPE_F32 && k->type != GGML_TYPE_BF16) {\n            constexpr int K_VECS_PER_BLOCK = 32;\n            constexpr int WARPS_PER_BLOCK  = 4;\n\n            dim3 block(ggml_cuda_info().devices[device].warp_size, WARPS_PER_BLOCK);\n            int num_kv_blocks = (n_kv + (K_VECS_PER_BLOCK) - 1) / (K_VECS_PER_BLOCK);\n            dim3 grid(num_kv_blocks, n_batch, n_stream);\n\n            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_F16)\n            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q4_0)\n            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q4_1)\n            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q5_0)\n            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q5_1)\n            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q8_0)\n            GGML_ABORT(\"fatal error\");\n",
+            "    } else if (n_embd == 128 && n_head == 32) {\n        if ((turing_mma_available(cc) || amd_mfma_available(cc) || amd_wmma_available(cc)) && k->type != GGML_TYPE_F32 && k->type != GGML_TYPE_BF16) {\n            // SM80-only candidate; leave other architectures and the F32/BF16 vector path unchanged.\n            if (cc == GGML_CUDA_CC_AMPERE && ggml_cuda_highest_compiled_arch(cc) == GGML_CUDA_CC_AMPERE) {\n                constexpr int K_VECS_PER_BLOCK = 64;\n                constexpr int WARPS_PER_BLOCK  = 4;\n    \n                dim3 block(ggml_cuda_info().devices[device].warp_size, WARPS_PER_BLOCK);\n                int num_kv_blocks = (n_kv + (K_VECS_PER_BLOCK) - 1) / (K_VECS_PER_BLOCK);\n                dim3 grid(num_kv_blocks, n_batch, n_stream);\n    \n                LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_F16)\n                LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q4_0)\n                LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q4_1)\n                LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q5_0)\n                LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q5_1)\n                LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q8_0)\n                GGML_ABORT(\"fatal error\");\n                return;\n            }\n            constexpr int K_VECS_PER_BLOCK = 32;\n            constexpr int WARPS_PER_BLOCK  = 4;\n\n            dim3 block(ggml_cuda_info().devices[device].warp_size, WARPS_PER_BLOCK);\n            int num_kv_blocks = (n_kv + (K_VECS_PER_BLOCK) - 1) / (K_VECS_PER_BLOCK);\n            dim3 grid(num_kv_blocks, n_batch, n_stream);\n\n            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_F16)\n            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q4_0)\n            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q4_1)\n            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q5_0)\n            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q5_1)\n            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_mma, 128, 32, k, GGML_TYPE_Q8_0)\n            GGML_ABORT(\"fatal error\");\n"
+          ]
+        ]
+      }
+    ],
+    "tests": [
+      {
+        "path": "tests/test-backend-ops.cpp",
+        "edits": [
+          [
+            "static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {\n    std::vector<std::unique_ptr<test_case>> test_cases;",
+            "static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {\n    std::vector<std::unique_ptr<test_case>> test_cases;\n    // Hy4 SM80 experimental profiles: actual local layer dimensions and 8 routed experts.\n    // 16 stored experts suffice to test kernel addressing, not full-model capacity.\n    for (ggml_type q : {GGML_TYPE_Q4_K, GGML_TYPE_Q5_K, GGML_TYPE_Q6_K}) {\n        for (int64_t tok : {1, 4, 8}) {\n            test_cases.emplace_back(new test_mul_mat_id(q, GGML_TYPE_F32, 16, 8, true, 2048, tok, 6144));\n            test_cases.emplace_back(new test_mul_mat_id(q, GGML_TYPE_F32, 16, 8, false, 6144, tok, 2048));\n        }\n        test_cases.emplace_back(new test_mul_mat_fusion(q, GGML_GLU_OP_SWIGLU_CLAMP, 2048, 1, 6144, true, 16, 8, true));\n        test_cases.emplace_back(new test_mul_mat_id(q, GGML_TYPE_F32, 16, 8, true, 2049, 1, 6144, 2056, true));\n    }\n    for (int64_t tok : {1, 7, 128}) {\n        test_cases.emplace_back(new test_dsv4_hc_pre(6144, 4, tok, false));\n        test_cases.emplace_back(new test_dsv4_hc_post(6144, tok, true, false));\n    }\n    for (int64_t kv : {2049, 8192, 32768}) {\n        for (int64_t tok : {1, 8}) {\n            for (ggml_type k : {GGML_TYPE_F16, GGML_TYPE_Q8_0, GGML_TYPE_BF16}) {\n                test_cases.emplace_back(new test_lightning_indexer(128, 32, kv, tok, 1, 1, k));\n            }\n        }\n    }\n"
+          ],
+          [
+            "static std::vector<std::unique_ptr<test_case>> make_test_cases_perf() {\n    std::vector<std::unique_ptr<test_case>> test_cases;",
+            "static std::vector<std::unique_ptr<test_case>> make_test_cases_perf() {\n    std::vector<std::unique_ptr<test_case>> test_cases;\n    // Hy4 SM80 experimental profiles: actual local layer dimensions and 8 routed experts.\n    // 16 stored experts suffice to test kernel addressing, not full-model capacity.\n    for (ggml_type q : {GGML_TYPE_Q4_K, GGML_TYPE_Q5_K, GGML_TYPE_Q6_K}) {\n        for (int64_t tok : {1, 4, 8}) {\n            test_cases.emplace_back(new test_mul_mat_id(q, GGML_TYPE_F32, 16, 8, true, 2048, tok, 6144));\n            test_cases.emplace_back(new test_mul_mat_id(q, GGML_TYPE_F32, 16, 8, false, 6144, tok, 2048));\n        }\n        test_cases.emplace_back(new test_mul_mat_fusion(q, GGML_GLU_OP_SWIGLU_CLAMP, 2048, 1, 6144, true, 16, 8, true));\n        test_cases.emplace_back(new test_mul_mat_id(q, GGML_TYPE_F32, 16, 8, true, 2049, 1, 6144, 2056, true));\n    }\n    for (int64_t tok : {1, 7, 128}) {\n        test_cases.emplace_back(new test_dsv4_hc_pre(6144, 4, tok, false));\n        test_cases.emplace_back(new test_dsv4_hc_post(6144, tok, true, false));\n    }\n    for (int64_t kv : {2049, 8192, 32768}) {\n        for (int64_t tok : {1, 8}) {\n            for (ggml_type k : {GGML_TYPE_F16, GGML_TYPE_Q8_0, GGML_TYPE_BF16}) {\n                test_cases.emplace_back(new test_lightning_indexer(128, 32, kv, tok, 1, 1, k));\n            }\n        }\n    }\n"
+          ]
+        ]
+      },
+      {
+        "path": "tests/CMakeLists.txt",
+        "edits": [
+          [
+            "llama_build(test-backend-ops.cpp LINK ggml Threads::Threads)",
+            "llama_build(test-backend-ops.cpp LINK ggml Threads::Threads)\nllama_build_and_test(test-hy4-hc-parity.cpp LINK ggml)"
+          ]
+        ]
+      }
+    ]
+  }
+}

@@ -1,3 +1,9 @@
+# Hy4 llama.cpp Q4_K_M — SM80 / CUDA 13
+
+**This branch is for the eight-A100 GGUF performance experiment.** See [hy4/llamacpp/README.md](hy4/llamacpp/README.md). Existing root DeepSeek files are inherited history; do not use them for this port. The 16-GPU vLLM Hy4 branch is separate. Experimental, no GPU benchmark claim.
+
+---
+
 # DeepSeek-V4.1-Flash on A100/A800 (SM80) - CUDA 13
 
 Run `deepseek-ai/DeepSeek-V4.1-Flash` with text + vision on NVIDIA A100/A800 using the official vLLM DeepSeek-V4.1 CUDA 13 image plus a verified production-minimal SM80 patch.
