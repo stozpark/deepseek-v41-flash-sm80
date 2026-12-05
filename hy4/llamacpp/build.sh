@@ -15,9 +15,8 @@ mkdir -p "$WORK"
 WORK="$(cd "$WORK" && pwd)"
 SRC="$WORK/src-$PROFILE"
 BUILD="$WORK/build-$PROFILE"
-if [[ ! -d "$SRC/.git" ]]; then
-    git clone https://github.com/Little0o0/llama.cpp.git "$SRC"
-    git -C "$SRC" checkout --detach "$PIN"
+if [[ ! -e "$SRC/.git" ]]; then
+    bash "$HERE/fetch_source.sh" "$SRC"
     python3 "$HERE/prepare.py" "$SRC" --profile "$PROFILE"
 fi
 python3 "$HERE/prepare.py" "$SRC" --profile "$PROFILE" --verify

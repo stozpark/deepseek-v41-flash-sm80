@@ -16,15 +16,13 @@ jobs:
           cd hy4/llamacpp
           python3 -m compileall -q .
           python3 -m unittest -v test_contract.py
-          bash -n build.sh gpu_test.sh
+          for s in *.sh; do bash -n "$s"; done
       - name: Replay all candidate source overlays
         run: |
-          git clone https://github.com/Little0o0/llama.cpp.git "$RUNNER_TEMP/upstream"
-          git -C "$RUNNER_TEMP/upstream" checkout --detach f8d4cc414546b8320a281f4c1364aba5f07d4149
+          bash hy4/llamacpp/fetch_source.sh "$RUNNER_TEMP/upstream"
           for p in baseline hc w2 w8 r2 r4 lid2 lid64 hc+r4+lid64; do
             src="$RUNNER_TEMP/src-$p"
-            git clone --no-hardlinks "$RUNNER_TEMP/upstream" "$src"
-            git -C "$src" checkout --detach f8d4cc414546b8320a281f4c1364aba5f07d4149
+            git -C "$RUNNER_TEMP/upstream" worktree add --detach "$src" f8d4cc414546b8320a281f4c1364aba5f07d4149
             python3 hy4/llamacpp/prepare.py "$src" --profile "$p"
             python3 hy4/llamacpp/prepare.py "$src" --profile "$p" --verify
             git -C "$src" diff --check

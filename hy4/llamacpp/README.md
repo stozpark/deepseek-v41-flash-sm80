@@ -63,7 +63,7 @@ for p in w2 w8 r2 r4 lid2 lid64; do
 done
 ```
 
-The build pins the full commit and source blob IDs, rejects extra changes,
+The build fetches the exact commit SHA from the official recommended fork (fallback to the upstream repository by SHA only), pins source blob IDs, rejects extra changes,
 uses sm_80 and CUDA 13.x, and runs the real CPU GGML legacy/fused parity
 test. The backend tests add exact Hy4 dimensions, top-8 experts (16 stored
 for tractability), SwiGLU clamp, odd strided rows, 32-head indexer tails and
