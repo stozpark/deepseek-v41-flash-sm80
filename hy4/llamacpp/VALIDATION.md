@@ -4,3 +4,5 @@
 - Initial dedicated [CI run 47518356937](https://github.com/stozpark/deepseek-v41-flash-sm80/actions/runs/47518356937) failed in source acquisition: after ordinary fork clone, Git reported `fatal: unable to read tree (f8d4cc414546b8320a281f4c1364aba5f07d4149)`. CPU build/parity and graph compilation steps did not run in this attempt.
 - Changed checkout to an explicit shallow fetch of the exact SHA, trying the recommended fork and original upstream repository. Worktrees reuse the verified immutable object database in CI. No moving revision or source-pin substitution is allowed. New CI outcome must be checked separately.
 - No physical A100 or full model available in the authoring environment. No CUDA compile, GPU parity or serving performance assertion.
+
+- Second [CI run 47518489174](https://github.com/stozpark/deepseek-v41-flash-sm80/actions/runs/47518489174): exact source fetch succeeded; baseline, hc, w2, w8, r2, r4 and lid2 overlay replay succeeded. The whitespace gate rejected two newly indented blank lines in the lid2 candidate. Removed trailing whitespace in both LID variants. CPU compilation/parity had not run.
