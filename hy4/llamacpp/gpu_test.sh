@@ -16,9 +16,7 @@ B="$BUILD/bin/test-backend-ops"
 # The required case-level coverage check rejects skipped and unsupported ops.
 Q='q[456]_K.*(n_mats=16,n_used=8,b=[01],m=(2048|2049|6144),n=(1|4|8),k=(2048|6144),|m=2048,n=1,k=6144,use_id=1,n_mats=16,n_used=8,)'
 H='n_embd=6144,'
-L='nh=32,kv=(2049|8192|32768),nb=(1|8),ns=1,nm=1,type_K=(f16|q8_0|bf16)
-echo "HY4_LLAMA_GPU_TESTS=PASS profile=$PROFILE"
-
+L='nh=32,kv=(2049|8192|32768),nb=(1|8),ns=1,nm=1,type_K=(f16|q8_0|bf16)$'
 for mode in test perf; do
     extra=()
     [[ "$mode" != perf ]] || extra+=(--perf)
