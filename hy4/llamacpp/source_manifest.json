@@ -296,7 +296,7 @@
         "edits": [
           [
             "#if __CUDA_ARCH__ == GGML_CUDA_CC_GB10\n        // start the next iterations' weight loads early\n        if constexpr (mmvq_should_prefetch(type)) {",
-            "#if __CUDA_ARCH__ == GGML_CUDA_CC_GB10 || __CUDA_ARCH__ == GGML_CUDA_CC_AMPERE\n        // Reuse the upstream L2 prefetch instruction, legal on SM80.\n        // SM80 experiment: single-token Q4_K/Q5_K/Q6_K only.\n        if constexpr (mmvq_should_prefetch(type)\n#if __CUDA_ARCH__ == GGML_CUDA_CC_AMPERE\n                && ncols_dst == 1 && !small_k &&\n                (type == GGML_TYPE_Q4_K || type == GGML_TYPE_Q5_K || type == GGML_TYPE_Q6_K)\n#endif\n                ) {"
+            "#if __CUDA_ARCH__ == GGML_CUDA_CC_GB10 || __CUDA_ARCH__ == GGML_CUDA_CC_AMPERE\n        // Reuse the upstream L2 prefetch instruction, legal on SM80.\n        // SM80 experiment: single-token Q4_K/Q5_K/Q6_K only.\n#if __CUDA_ARCH__ == GGML_CUDA_CC_AMPERE\n        if constexpr (ncols_dst == 1 && !small_k &&\n                (type == GGML_TYPE_Q4_K || type == GGML_TYPE_Q5_K || type == GGML_TYPE_Q6_K)) {\n#else\n        if constexpr (mmvq_should_prefetch(type)) {\n#endif"
           ]
         ]
       }
