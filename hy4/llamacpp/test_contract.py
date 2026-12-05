@@ -2,7 +2,7 @@ import json
 import unittest
 from prepare import profile_groups
 from bench import full_residency,rows_by_depth,summarize
-from check_tests import check
+from check_tests import check,check_coverage,expected_cases
 from audit_log import audit
 
 
@@ -31,6 +31,18 @@ class Contracts(unittest.TestCase):
         self.assertEqual(check("123/123 tests passed"),[("123","123")])
         for bad in ("0/0 tests passed","2/3 tests passed","unmatched","1/1 tests passed\nFAIL"):
             with self.assertRaises(RuntimeError): check(bad)
+
+    def test_exact_case_coverage(self):
+        for group,cases in expected_cases().items():
+            lines=[f"{op}("+",".join(f"{k}={v}" for k,v in params.items())+"): OK"
+                   for op,params in cases]
+            self.assertEqual(check_coverage("\n".join(lines),group),len(cases))
+            with self.assertRaises(RuntimeError):
+                check_coverage("\n".join(lines[:-1]),group)
+            with self.assertRaises(RuntimeError):
+                check_coverage("\n".join(lines[:-1]+[lines[-1].replace("OK","not supported [CUDA0]")]),group)
+            perf="\n".join(x.replace("OK","10 runs - 1.20 us/run - sample") for x in lines)
+            self.assertEqual(check_coverage(perf,group,True),len(cases))
 
     def test_log_audit(self):
         self.assertEqual(audit("node # 10 (MUL_MAT_ID): ffn ( 1 MB) [CUDA0 x] use=1"),[])

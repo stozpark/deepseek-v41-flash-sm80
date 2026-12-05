@@ -106,3 +106,26 @@ multi-user aggregate TPS and graph on/off. These are separate from
 synthetic test correctness; all results must be measured. Do not change
 GGUF or add speculative decoding in the comparison. 20 TPS is a target,
 not a forecast. No physical SM80 validation in this authoring session.
+
+## Single-command gated experiment
+
+On the actual 8-GPU machine, after loading CUDA 13.x and pointing to the
+existing local GGUF (no new download), run:
+
+```bash
+export MODEL_PATH=/models/Hy4-Q4_K_M.gguf
+export WORK_ROOT=/scratch/hy4-llama-builds
+export CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7
+bash run_sm80.sh hc
+```
+
+The experiment builds both variants, tests every designated quant/HC/LID
+case (24 + 6 + 18 per profile, no unsupported/zero-match pass), checks
+scheduler placement for both variants and measures a matched ABBA decode
+comparison at actual cached depths. All scripts fail closed. Keep the
+same GPU selection and model for later isolated variants (`w2`, `w8`,
+`r2`, `r4`, `lid2`, `lid64`). The script does not certify full-model output
+quality: use the separate reference-logprob/perplexity/long-context tests
+before deployment. Use a fresh work directory if an earlier experimental
+overlay no longer verifies. This is a script to run on your hardware,
+not evidence that any SM80 benchmark has been executed.

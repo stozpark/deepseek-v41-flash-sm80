@@ -6,3 +6,5 @@
 - No physical A100 or full model available in the authoring environment. No CUDA compile, GPU parity or serving performance assertion.
 
 - Second [CI run 47518489174](https://github.com/stozpark/deepseek-v41-flash-sm80/actions/runs/47518489174): exact source fetch succeeded; baseline, hc, w2, w8, r2, r4 and lid2 overlay replay succeeded. The whitespace gate rejected two newly indented blank lines in the lid2 candidate. Removed trailing whitespace in both LID variants. CPU compilation/parity had not run.
+- Third [CI run 47531997866](https://github.com/stozpark/deepseek-v41-flash-sm80/actions/runs/47531997866) on 03f0f79: Python/shell contracts, all nine overlay replays, drift rejection and compiled GGML CPU HC parity step passed. Patched model/CPU backend test compilation was still running at the observation point. The A100 experiment was not run: no GPU devices or nvcc in this environment.
+- Added required case-level coverage (24 quant, 6 HC, 18 LID), shared-library hashes, matched actual output parameters and a one-command gated experiment. New script validation has its own CI run; no GPU result implied.

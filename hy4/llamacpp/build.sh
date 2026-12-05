@@ -31,5 +31,9 @@ cmake -S "$SRC" -B "$BUILD" \
 cmake --build "$BUILD" -j "${JOBS:-8}" --target llama-cli llama-bench llama-server test-backend-ops test-hy4-hc-parity
 # Independent CPU arithmetic parity of existing GGML HC ops, even in the baseline.
 "$BUILD/bin/test-hy4-hc-parity"
-(cd "$BUILD"; sha256sum bin/llama-bench bin/llama-server bin/test-backend-ops > SHA256SUMS)
+# Hash shared CUDA/GGML libraries as well, not just the thin executables.
+(cd "$BUILD"
+ sha256sum bin/llama-cli bin/llama-bench bin/llama-server bin/test-backend-ops bin/test-hy4-hc-parity > SHA256SUMS
+ find bin -maxdepth 1 -type f -name '*.so*' -print0 | sort -z | xargs -0 -r sha256sum >> SHA256SUMS
+)
 printf 'HY4_LLAMA_BUILD=PASS profile=%s path=%s\n' "$PROFILE" "$BUILD"

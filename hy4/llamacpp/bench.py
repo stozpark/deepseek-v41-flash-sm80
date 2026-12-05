@@ -68,6 +68,7 @@ def main():
     p.add_argument("--cache-v",default="f16")
     p.add_argument("--profile-only",action="store_true",
                    help="diagnose scheduler assignment, do not report speed")
+    p.add_argument("--audit-profile",choices=["baseline","candidate"],default="baseline")
     a=p.parse_args()
     if a.baseline==a.candidate or not a.model.is_file():
         raise RuntimeError("need distinct profiles and existing model")
@@ -92,7 +93,7 @@ def main():
     if any(i not in gpu_lines or not re.search(r"A100.*8\.0",gpu_lines[i]) for i in indices):
         raise RuntimeError("requires eight physical A100 GPUs; use numeric CUDA_VISIBLE_DEVICES")
     records=[]
-    order=[a.baseline] if a.profile_only else [a.baseline,a.candidate,a.candidate,a.baseline]
+    order=[a.baseline if a.audit_profile=="baseline" else a.candidate] if a.profile_only else [a.baseline,a.candidate,a.candidate,a.baseline]
     for i,profile in enumerate(order):
         build=a.work/f"build-{profile}"
         subprocess.run(["sha256sum","-c","SHA256SUMS"],cwd=build,check=True)
@@ -116,11 +117,26 @@ def main():
         log=path.with_suffix(".log").read_text(errors="replace")
         full_residency(log)
         rows=rows_by_depth(json.loads(path.with_suffix(".json").read_text()),depths)
+        expected_tokens=1 if a.profile_only else a.tokens
+        if any(int(row["n_gen"])!=expected_tokens for row in rows.values()):
+            raise RuntimeError("unexpected generated token count")
         if not a.profile_only:
             records.append({"profile":profile,"rows":rows})
         print("HY4_BENCH_ARM=PASS",profile,i,flush=True)
         time.sleep(2)
     if not a.profile_only:
+        # Check recorded parameters from actual benchmark output across every arm.
+        # Do not compare different model, cache, batch or GPU placement settings.
+        keys=("model_filename","model_size","model_n_params","n_batch","n_ubatch",
+              "n_threads","type_k","type_v","n_gpu_layers","n_cpu_moe","split_mode",
+              "main_gpu","no_kv_offload","flash_attn","tensor_split","devices",
+              "n_prompt","n_gen","n_depth","fit_target","fit_min_ctx")
+        for d in depths:
+            ref=records[0]["rows"][d]
+            for run in records[1:]:
+                row=run["rows"][d]
+                if any(ref.get(k)!=row.get(k) for k in keys):
+                    raise RuntimeError("mismatched benchmark settings")
         result=summarize(records,depths,a.baseline,a.candidate)
         (a.out/"comparison.json").write_text(json.dumps(result,indent=2)+"\n")
         print(json.dumps(result,indent=2))
