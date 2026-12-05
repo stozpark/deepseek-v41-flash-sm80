@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [baseline, w2, w8, r2, r4, lid2, lid64]
+        profile: [baseline, w2, w8, r2, r4, lid2, lid64, pf, tk, pf+r4]
     container:
       image: nvidia/cuda:13.0.2-devel-ubuntu24.04
     defaults:
@@ -39,8 +39,9 @@ jobs:
           PROFILE: ${{ matrix.profile }}
         run: |
           case "$PROFILE" in
-            baseline) f=mmvq.cu,lightning-indexer.cu,dsv4-hc.cu ;;
+            baseline) f=mmvq.cu,lightning-indexer.cu,dsv4-hc.cu,top-k.cu,fattn.cu ;;
             lid*) f=lightning-indexer.cu ;;
+            tk) f=top-k.cu ;;
             *) f=mmvq.cu ;;
           esac
           python3 hy4/llamacpp/compile_sm80.py "$RUNNER_TEMP/cuda" "$RUNNER_TEMP/compile-results" --files "$f"

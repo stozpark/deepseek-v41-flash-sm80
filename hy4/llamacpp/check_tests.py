@@ -25,7 +25,9 @@ def expected_cases():
          ("DSV4_HC_POST",dict(identity=1,gated=0)))]
     lid=[("LIGHTNING_INDEXER",dict(hsk=128,nh=32,kv=k,nb=n,ns=1,nm=1,type_K=t))
          for k in (2049,8192,32768) for n in (1,8) for t in ("f16","q8_0","bf16")]
-    return {"quant":quant,"hc":hc,"indexer":lid}
+    topk=[("TOP_K",dict(type="f32",ne=f"[{n},{r},1,1]",k=2048,ties=t))
+          for n in (8192,32768,131072) for r in (1,2) for t in (0,1)]
+    return {"quant":quant,"hc":hc,"indexer":lid,"topk":topk}
 
 
 def check_coverage(text,group,perf=False):
@@ -35,7 +37,7 @@ def check_coverage(text,group,perf=False):
         m=re.search(r"\b([A-Z0-9_]+)\((.*)\):\s*(.*)$",line)
         if not m:
             continue
-        params=dict(re.findall(r"(?:^|,)([A-Za-z0-9_]+)=([^,\]]+)",m[2]))
+        params=dict(re.findall(r"(?:^|,)([A-Za-z0-9_]+)=(\[[^\]]*\]|[^,]+)",m[2]))
         rows.append((m[1],params,m[3]))
     expected=expected_cases()[group]
     missing=[]

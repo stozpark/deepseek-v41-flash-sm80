@@ -11,3 +11,5 @@
 
 - Third CI completed successfully: all source replays, drift rejection, real CPU parity and actual patched llama / test-backend-ops C++ compilation. The 12 HC comparisons (pre/post x FP32/BF16 x 1/7/128 tokens) had relative L2 = 0 and max absolute error = 0. This is CPU only.
 - [Runner change CI 47532226345](https://github.com/stozpark/deepseek-v41-flash-sm80/actions/runs/47532226345): six Python unit tests passed, shell syntax failed due to a malformed LID regex quote. Fixed that exact line and removed premature PASS marker. Recheck new CI.
+
+- Phase 2: new native CUDA compile CI and experimental dsa/pf/tk/gate candidates. Added DSA old/new graph parity and exact long Top-K coverage. CI and physical CUDA results must be checked; no GPU execution claimed. The original baseline has an existing long-context sparse gather; dsa is a direct row-index optimization, not a new sparse attention algorithm.

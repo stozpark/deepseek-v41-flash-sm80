@@ -10,7 +10,7 @@ HERE = Path(__file__).resolve().parent
 SPEC = json.loads((HERE / "source_manifest.json").read_text())
 MMVQ = {"w2", "w8", "r2", "r4"}
 LID = {"lid2", "lid64"}
-ALLOWED = {"hc"} | MMVQ | LID
+ALLOWED = {"hc", "dsa", "pf", "tk", "gate"} | MMVQ | LID
 
 
 def git(root, *args):
@@ -45,7 +45,8 @@ def expected(root, profile):
                 if pending[path].count(old) != 1:
                     raise RuntimeError("missing/nonunique anchor: "+path)
                 pending[path] = pending[path].replace(old,new,1)
-    pending["tests/test-hy4-hc-parity.cpp"] = (HERE/"test-hy4-hc-parity.cpp").read_text()
+    for name in ("test-hy4-hc-parity.cpp", "test-hy4-dsa-parity.cpp"):
+        pending["tests/"+name] = (HERE/name).read_text()
     return pending
 
 
@@ -78,7 +79,7 @@ def main():
             path=root/name
             if path.is_symlink():
                 raise RuntimeError("refusing symlink")
-            if name=="tests/test-hy4-hc-parity.cpp" and path.exists():
+            if name in ("tests/test-hy4-hc-parity.cpp", "tests/test-hy4-dsa-parity.cpp") and path.exists():
                 raise RuntimeError("refusing existing test")
         for name,data in pending.items():
             (root/name).write_bytes(data.encode("utf-8"))

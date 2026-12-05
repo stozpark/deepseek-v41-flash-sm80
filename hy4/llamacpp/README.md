@@ -129,3 +129,35 @@ quality: use the separate reference-logprob/perplexity/long-context tests
 before deployment. Use a fresh work directory if an earlier experimental
 overlay no longer verifies. This is a script to run on your hardware,
 not evidence that any SM80 benchmark has been executed.
+
+## Phase 2: additional opt-in kernels and graph candidates
+
+* `dsa`: if the complete padded physical MLA and LID mask shapes agree
+  and width <= Top-2048, skip the score/top-k/mask work (not the LID K
+  cache update). Graph reuse already checks both masks' physical widths.
+  At >=8192 cells, single-token single-slot F16 MLA with probed row
+  attention support can feed Top-K directly to the existing indirect
+  MMA kernel; gather only its mask (preserve causal holes, finite mask
+  values and sinks). Original upstream also compacts the dense mask for
+  sparse MLA in some cases, so direct rows eliminate that intermediate,
+  not all dense attention computation. Other shapes/quantized caches/
+  multi-slot execution keep original attention.
+* `pf`: enable existing L2 prefetch for SM80 Q4_K/Q5_K/Q6_K single-token
+  wide-K MMVQ, independently or alongside a tile variant.
+* `tk`: SM80 Top-2048 <=2 rows >=8192 columns: exact radix selection
+  with 512-column targets and <=128 CTAs per row, compare to existing
+  CUB/radix choice. Router Top-8 unchanged.
+* `gate`: merge post-gate scale and epsilon into one affine graph op.
+  No removal of the gate or learned parameters; FP32 FMA can change
+  rounding.
+* Native CUDA CI uses CUDA 13.0.2 nvcc and real CMake compile commands,
+  checks SM80 cubins, archives ptxas register/spill/shared-memory output.
+  Translation-unit compilation is not linking or GPU correctness.
+* New DSA parity harness runs actual old/new GGML attention with
+  576/512 MLA, 64 heads, noncontiguous causal holes and learned sink.
+  CPU and physical CUDA gates; top-k case coverage includes 8K/32K/128K,
+  ties and one/two rows. Test now expects 60 designated backend cases
+  plus the explicit DSA parity harness.
+
+All profiles remain opt-in. Use the original source baseline with the
+same model and flags. No validated throughput claim.

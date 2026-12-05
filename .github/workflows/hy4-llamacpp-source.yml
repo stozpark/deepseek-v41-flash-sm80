@@ -20,7 +20,7 @@ jobs:
       - name: Replay all candidate source overlays
         run: |
           bash hy4/llamacpp/fetch_source.sh "$RUNNER_TEMP/upstream"
-          for p in baseline hc w2 w8 r2 r4 lid2 lid64 hc+r4+lid64; do
+          for p in baseline hc w2 w8 r2 r4 lid2 lid64 dsa pf tk gate dsa+gate+hc+pf+r4+lid64+tk; do
             src="$RUNNER_TEMP/src-$p"
             git -C "$RUNNER_TEMP/upstream" worktree add --detach "$src" f8d4cc414546b8320a281f4c1364aba5f07d4149
             python3 hy4/llamacpp/prepare.py "$src" --profile "$p"
@@ -34,9 +34,10 @@ jobs:
           if python3 hy4/llamacpp/prepare.py "$src" --profile hc --verify; then exit 1; fi
       - name: Build CPU and run real GGML parity
         run: |
-          src="$RUNNER_TEMP/src-hc+r4+lid64"
+          src="$RUNNER_TEMP/src-dsa+gate+hc+pf+r4+lid64+tk"
           cmake -S "$src" -B "$RUNNER_TEMP/cpu" -DCMAKE_BUILD_TYPE=Release -DGGML_CUDA=OFF -DGGML_NATIVE=OFF -DLLAMA_BUILD_TESTS=ON -DLLAMA_BUILD_TOOLS=OFF -DLLAMA_BUILD_SERVER=OFF
-          cmake --build "$RUNNER_TEMP/cpu" --target test-hy4-hc-parity -j 4
+          cmake --build "$RUNNER_TEMP/cpu" --target test-hy4-hc-parity test-hy4-dsa-parity -j 4
           "$RUNNER_TEMP/cpu/bin/test-hy4-hc-parity"
+          "$RUNNER_TEMP/cpu/bin/test-hy4-dsa-parity" CPU
       - name: Compile actual patched model graph and backend tests (CPU build)
         run: cmake --build "$RUNNER_TEMP/cpu" --target llama test-backend-ops -j 4

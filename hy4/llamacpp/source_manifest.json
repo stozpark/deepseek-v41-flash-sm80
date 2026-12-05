@@ -6,7 +6,10 @@
     "ggml/src/ggml-cuda/mmvq.cu": "612d3e313b2526364dfe7e0f8597152ed5ccfb4a",
     "ggml/src/ggml-cuda/lightning-indexer.cu": "b7939243b74b126eee2b3c1e2d57849853d4e2b3",
     "tests/test-backend-ops.cpp": "b20e0d3fe76ed20a13e230a871b249f167168411",
-    "tests/CMakeLists.txt": "0b7e8e4a9b35203babe810c1cfb4bb0c14d6f1ea"
+    "tests/CMakeLists.txt": "0b7e8e4a9b35203babe810c1cfb4bb0c14d6f1ea",
+    "src/llama-graph.cpp": "132db5db59740584fc6b9443f2bdd6b07f6e062d",
+    "src/llama-context.cpp": "e877ec14142031993a3a090dc8a3c7b246450c99",
+    "ggml/src/ggml-cuda/top-k.cu": "227751eeadebff347c352ac85e3a9fc343760936"
   },
   "patches": {
     "hc": [
@@ -228,11 +231,11 @@
         "edits": [
           [
             "static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {\n    std::vector<std::unique_ptr<test_case>> test_cases;",
-            "static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {\n    std::vector<std::unique_ptr<test_case>> test_cases;\n    // Hy4 SM80 experimental profiles: actual local layer dimensions and 8 routed experts.\n    // 16 stored experts suffice to test kernel addressing, not full-model capacity.\n    for (ggml_type q : {GGML_TYPE_Q4_K, GGML_TYPE_Q5_K, GGML_TYPE_Q6_K}) {\n        for (int64_t tok : {1, 4, 8}) {\n            test_cases.emplace_back(new test_mul_mat_id(q, GGML_TYPE_F32, 16, 8, true, 2048, tok, 6144));\n            test_cases.emplace_back(new test_mul_mat_id(q, GGML_TYPE_F32, 16, 8, false, 6144, tok, 2048));\n        }\n        test_cases.emplace_back(new test_mul_mat_fusion(q, GGML_GLU_OP_SWIGLU_CLAMP, 2048, 1, 6144, true, 16, 8, true));\n        test_cases.emplace_back(new test_mul_mat_id(q, GGML_TYPE_F32, 16, 8, true, 2049, 1, 6144, 2056, true));\n    }\n    for (int64_t tok : {1, 7, 128}) {\n        test_cases.emplace_back(new test_dsv4_hc_pre(6144, 4, tok, false));\n        test_cases.emplace_back(new test_dsv4_hc_post(6144, tok, true, false));\n    }\n    for (int64_t kv : {2049, 8192, 32768}) {\n        for (int64_t tok : {1, 8}) {\n            for (ggml_type k : {GGML_TYPE_F16, GGML_TYPE_Q8_0, GGML_TYPE_BF16}) {\n                test_cases.emplace_back(new test_lightning_indexer(128, 32, kv, tok, 1, 1, k));\n            }\n        }\n    }\n"
+            "static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {\n    std::vector<std::unique_ptr<test_case>> test_cases;\n    // Hy4 SM80 experimental profiles: actual local layer dimensions and 8 routed experts.\n    // 16 stored experts suffice to test kernel addressing, not full-model capacity.\n    for (ggml_type q : {GGML_TYPE_Q4_K, GGML_TYPE_Q5_K, GGML_TYPE_Q6_K}) {\n        for (int64_t tok : {1, 4, 8}) {\n            test_cases.emplace_back(new test_mul_mat_id(q, GGML_TYPE_F32, 16, 8, true, 2048, tok, 6144));\n            test_cases.emplace_back(new test_mul_mat_id(q, GGML_TYPE_F32, 16, 8, false, 6144, tok, 2048));\n        }\n        test_cases.emplace_back(new test_mul_mat_fusion(q, GGML_GLU_OP_SWIGLU_CLAMP, 2048, 1, 6144, true, 16, 8, true));\n        test_cases.emplace_back(new test_mul_mat_id(q, GGML_TYPE_F32, 16, 8, true, 2049, 1, 6144, 2056, true));\n    }\n    for (int64_t tok : {1, 7, 128}) {\n        test_cases.emplace_back(new test_dsv4_hc_pre(6144, 4, tok, false));\n        test_cases.emplace_back(new test_dsv4_hc_post(6144, tok, true, false));\n    }\n    for (int64_t kv : {8192, 32768, 131072}) {\n        for (int64_t rows : {1, 2}) {\n            for (bool ties : {false, true}) {\n                test_cases.emplace_back(new test_top_k(GGML_TYPE_F32, {kv, rows, 1, 1}, 2048, ties));\n            }\n        }\n    }\n    for (int64_t kv : {2049, 8192, 32768}) {\n        for (int64_t tok : {1, 8}) {\n            for (ggml_type k : {GGML_TYPE_F16, GGML_TYPE_Q8_0, GGML_TYPE_BF16}) {\n                test_cases.emplace_back(new test_lightning_indexer(128, 32, kv, tok, 1, 1, k));\n            }\n        }\n    }\n"
           ],
           [
             "static std::vector<std::unique_ptr<test_case>> make_test_cases_perf() {\n    std::vector<std::unique_ptr<test_case>> test_cases;",
-            "static std::vector<std::unique_ptr<test_case>> make_test_cases_perf() {\n    std::vector<std::unique_ptr<test_case>> test_cases;\n    // Hy4 SM80 experimental profiles: actual local layer dimensions and 8 routed experts.\n    // 16 stored experts suffice to test kernel addressing, not full-model capacity.\n    for (ggml_type q : {GGML_TYPE_Q4_K, GGML_TYPE_Q5_K, GGML_TYPE_Q6_K}) {\n        for (int64_t tok : {1, 4, 8}) {\n            test_cases.emplace_back(new test_mul_mat_id(q, GGML_TYPE_F32, 16, 8, true, 2048, tok, 6144));\n            test_cases.emplace_back(new test_mul_mat_id(q, GGML_TYPE_F32, 16, 8, false, 6144, tok, 2048));\n        }\n        test_cases.emplace_back(new test_mul_mat_fusion(q, GGML_GLU_OP_SWIGLU_CLAMP, 2048, 1, 6144, true, 16, 8, true));\n        test_cases.emplace_back(new test_mul_mat_id(q, GGML_TYPE_F32, 16, 8, true, 2049, 1, 6144, 2056, true));\n    }\n    for (int64_t tok : {1, 7, 128}) {\n        test_cases.emplace_back(new test_dsv4_hc_pre(6144, 4, tok, false));\n        test_cases.emplace_back(new test_dsv4_hc_post(6144, tok, true, false));\n    }\n    for (int64_t kv : {2049, 8192, 32768}) {\n        for (int64_t tok : {1, 8}) {\n            for (ggml_type k : {GGML_TYPE_F16, GGML_TYPE_Q8_0, GGML_TYPE_BF16}) {\n                test_cases.emplace_back(new test_lightning_indexer(128, 32, kv, tok, 1, 1, k));\n            }\n        }\n    }\n"
+            "static std::vector<std::unique_ptr<test_case>> make_test_cases_perf() {\n    std::vector<std::unique_ptr<test_case>> test_cases;\n    // Hy4 SM80 experimental profiles: actual local layer dimensions and 8 routed experts.\n    // 16 stored experts suffice to test kernel addressing, not full-model capacity.\n    for (ggml_type q : {GGML_TYPE_Q4_K, GGML_TYPE_Q5_K, GGML_TYPE_Q6_K}) {\n        for (int64_t tok : {1, 4, 8}) {\n            test_cases.emplace_back(new test_mul_mat_id(q, GGML_TYPE_F32, 16, 8, true, 2048, tok, 6144));\n            test_cases.emplace_back(new test_mul_mat_id(q, GGML_TYPE_F32, 16, 8, false, 6144, tok, 2048));\n        }\n        test_cases.emplace_back(new test_mul_mat_fusion(q, GGML_GLU_OP_SWIGLU_CLAMP, 2048, 1, 6144, true, 16, 8, true));\n        test_cases.emplace_back(new test_mul_mat_id(q, GGML_TYPE_F32, 16, 8, true, 2049, 1, 6144, 2056, true));\n    }\n    for (int64_t tok : {1, 7, 128}) {\n        test_cases.emplace_back(new test_dsv4_hc_pre(6144, 4, tok, false));\n        test_cases.emplace_back(new test_dsv4_hc_post(6144, tok, true, false));\n    }\n    for (int64_t kv : {8192, 32768, 131072}) {\n        for (int64_t rows : {1, 2}) {\n            for (bool ties : {false, true}) {\n                test_cases.emplace_back(new test_top_k(GGML_TYPE_F32, {kv, rows, 1, 1}, 2048, ties));\n            }\n        }\n    }\n    for (int64_t kv : {2049, 8192, 32768}) {\n        for (int64_t tok : {1, 8}) {\n            for (ggml_type k : {GGML_TYPE_F16, GGML_TYPE_Q8_0, GGML_TYPE_BF16}) {\n                test_cases.emplace_back(new test_lightning_indexer(128, 32, kv, tok, 1, 1, k));\n            }\n        }\n    }\n"
           ]
         ]
       },
@@ -241,7 +244,85 @@
         "edits": [
           [
             "llama_build(test-backend-ops.cpp LINK ggml Threads::Threads)",
-            "llama_build(test-backend-ops.cpp LINK ggml Threads::Threads)\nllama_build_and_test(test-hy4-hc-parity.cpp LINK ggml)"
+            "llama_build(test-backend-ops.cpp LINK ggml Threads::Threads)\nllama_build_and_test(test-hy4-hc-parity.cpp LINK ggml)\nllama_build_and_test(test-hy4-dsa-parity.cpp LINK ggml)"
+          ]
+        ]
+      }
+    ],
+    "dsa": [
+      {
+        "path": "src/models/hy-v4.cpp",
+        "edits": [
+          [
+            "ggml_tensor * llama_model_hy_v4::graph::build_indexer_top_k(",
+            "// Use the padded physical cache span, never the logical token position.\nstatic bool hy4_all_cells_selected(const llm_graph_input_attn_k_dsa * inp, int64_t budget) {\n    const ggml_tensor * a = inp->self_attn_mask_mla.raw;\n    const ggml_tensor * b = inp->self_attn_mask_lid.raw;\n    return a && b && budget > 0 && a->ne[0] > 0 && a->ne[0] <= budget &&\n        ggml_are_same_shape(a, b);\n}\n\nggml_tensor * llama_model_hy_v4::graph::build_indexer_top_k("
+          ],
+          [
+            "    ggml_build_forward_expand(gf, mctx_lid->cpy_k(ctx0, ik, k_idxs_lid, il));\n\n    ggml_tensor * iw",
+            "    ggml_build_forward_expand(gf, mctx_lid->cpy_k(ctx0, ik, k_idxs_lid, il));\n\n    // Cache write MUST remain in the graph: a later decode can cross 2048.\n    // When all physical cells fit, every cell is selected even if masked.\n    // No score or query-projection node is expanded in this branch.\n    if (hy4_all_cells_selected(inp_attn_dsa, hparams.indexer_top_k)) {\n        return nullptr;\n    }\n\n    ggml_tensor * iw"
+          ],
+          [
+            "        cb(top_k, \"top_k\", il);\n    }\n    GGML_ASSERT(top_k != nullptr);",
+            "        if (top_k) {\n            cb(top_k, \"top_k\", il);\n        }\n    }\n    GGML_ASSERT(top_k != nullptr || hy4_all_cells_selected(inp_attn_dsa, hparams.indexer_top_k));"
+          ]
+        ]
+      },
+      {
+        "path": "src/llama-graph.cpp",
+        "edits": [
+          [
+            "    ggml_tensor * kq_mask_top_k = build_top_k_mask(kq_mask, top_k, il);\n\n    ggml_tensor * q = q_cur;\n    ggml_tensor * k = mctx_cur->get_k(ctx0, il);",
+            "    // Null Top-K is an explicit Hy4 all-physical-cells marker, not a\n    // missing selector. The original causal/sequence mask is unchanged.\n    GGML_ASSERT(top_k || (model.arch == LLM_ARCH_HY_V4 &&\n        kq_mask->ne[0] <= (int64_t) hparams.indexer_top_k &&\n        ggml_are_same_shape(inp->self_attn_mask_mla.raw, inp->self_attn_mask_lid.raw)));\n\n    ggml_tensor * q = q_cur;\n    ggml_tensor * k = mctx_cur->get_k(ctx0, il);"
+          ],
+          [
+            "    ggml_tensor * cur = build_attn_mha(q, k, v, kq_b, kq_mask_top_k, nullptr, sinks, v_mla, top_k->ne[0], kq_scale, il);",
+            "    // Directly feed selected physical rows to the existing indirect MMA\n    // attention kernel. Only one query, one sequence, F16 MLA cache,\n    // full Hy4 architecture and the scheduler-probed FlashAttn rows path.\n    // This avoids dense top-k mask construction and subsequent mask\n    // compaction; upstream already has its own sparse gather at long\n    // lengths, so the speedup is a hypothesis, not a dense/sparse ratio.\n    ggml_tensor * rows = nullptr;\n    ggml_tensor * kq_mask_top_k = nullptr;\n    if (model.arch == LLM_ARCH_HY_V4 && top_k && cparams.flash_attn &&\n            cparams.fused_kv_rows && cparams.n_seq_max == 1 && n_tokens == 1 &&\n            top_k->ne[0] == 2048 && ggml_nelements(top_k) == 2048 &&\n            ggml_is_contiguous(top_k) && k->type == GGML_TYPE_F16 &&\n            k->ne[0] == 576 && k->ne[1] == 1 && k->ne[3] == 1 &&\n            v->ne[0] == 512 && q->ne[0] == 576 && q->ne[1] == 64 &&\n            kq_mask->type == GGML_TYPE_F16 && ggml_is_contiguous(kq_mask) &&\n            kq_mask->ne[0] == k->ne[2] && kq_mask->ne[0] >= 8192 &&\n            ggml_nelements(kq_mask) == kq_mask->ne[0] &&\n            kq_b == nullptr && sinks && ggml_is_vector(sinks) &&\n            hparams.f_max_alibi_bias == 0.0f && !hparams.attn_soft_cap) {\n        rows = ggml_reshape_2d(ctx0, top_k, 2048, 1);\n        // Gather ONLY the mask, not the 576-wide K/V data. Retain -inf\n        // for unused/other-sequence/future cells and any finite bias.\n        ggml_tensor * mask_by_cell = ggml_reshape_2d(ctx0, kq_mask, 1, kq_mask->ne[0]);\n        ggml_tensor * picked = ggml_get_rows(ctx0, mask_by_cell, rows);\n        kq_mask_top_k = ggml_reshape_4d(ctx0, ggml_cast(ctx0, picked, GGML_TYPE_F16), 2048, 1, 1, 1);\n        cb(kq_mask_top_k, \"hy4_direct_rows_mask\", il);\n    } else {\n        kq_mask_top_k = top_k ? build_top_k_mask(kq_mask, top_k, il) : kq_mask;\n    }\n    const int64_t n_kv_max = rows ? 0 : (top_k ? top_k->ne[0] : kq_mask->ne[0]);\n    ggml_tensor * cur = build_attn_mha(q, k, v, kq_b, kq_mask_top_k, rows, sinks, v_mla, n_kv_max, kq_scale, il);"
+          ]
+        ]
+      },
+      {
+        "path": "src/llama-context.cpp",
+        "edits": [
+          [
+            "            cparams.auto_fkvr = cparams.kv_unified;",
+            "            // The single-sequence Hy4 DSA direct-row candidate also works\n            // on a non-unified cache (one physical stream). Run the\n            // existing placement/support probe rather than force enable.\n            cparams.auto_fkvr = cparams.kv_unified ||\n                (model.arch == LLM_ARCH_HY_V4 && model.hparams.indexer_top_k > 0 && cparams.n_seq_max == 1);"
+          ]
+        ]
+      }
+    ],
+    "pf": [
+      {
+        "path": "ggml/src/ggml-cuda/mmvq.cu",
+        "edits": [
+          [
+            "#if __CUDA_ARCH__ == GGML_CUDA_CC_GB10\n        // start the next iterations' weight loads early\n        if constexpr (mmvq_should_prefetch(type)) {",
+            "#if __CUDA_ARCH__ == GGML_CUDA_CC_GB10 || __CUDA_ARCH__ == GGML_CUDA_CC_AMPERE\n        // Reuse the upstream L2 prefetch instruction, legal on SM80.\n        // SM80 experiment: single-token Q4_K/Q5_K/Q6_K only.\n        if constexpr (mmvq_should_prefetch(type)\n#if __CUDA_ARCH__ == GGML_CUDA_CC_AMPERE\n                && ncols_dst == 1 && !small_k &&\n                (type == GGML_TYPE_Q4_K || type == GGML_TYPE_Q5_K || type == GGML_TYPE_Q6_K)\n#endif\n                ) {"
+          ]
+        ]
+      }
+    ],
+    "tk": [
+      {
+        "path": "ggml/src/ggml-cuda/top-k.cu",
+        "edits": [
+          [
+            "    const int blocks_per_row = (int) std::min<int64_t>(((int64_t) ncols + 1023) / 1024, 64);",
+            "    const bool sm80_decode = ggml_cuda_info().devices[ggml_cuda_get_device()].cc == GGML_CUDA_CC_AMPERE &&\n        nrows <= 2 && k == 2048 && ncols >= 8192;\n    const int blocks_per_row = sm80_decode\n        ? (int) std::min<int64_t>(((int64_t) ncols + 511) / 512, 128)\n        : (int) std::min<int64_t>(((int64_t) ncols + 1023) / 1024, 64);"
+          ],
+          [
+            "    const int device = ggml_cuda_get_device();\n\n#ifdef CUB_TOP_K_AVAILABLE\n    // a single row always uses DeviceTopK if available",
+            "    const int device = ggml_cuda_get_device();\n\n    // Benchmark the more parallel exact radix path against the toolkit's\n    // default CUB/argsort choice. Do not change router top-8 or other GPUs.\n    if (ggml_cuda_info().devices[device].cc == GGML_CUDA_CC_AMPERE &&\n            nrows <= 2 && k == 2048 && ncols >= 8192 && ncols <= INT32_MAX) {\n        top_k_radix_cuda(pool, src0_d, dst_d, ncols, nrows, k, stream);\n        return;\n    }\n\n#ifdef CUB_TOP_K_AVAILABLE\n    // a single row always uses DeviceTopK if available"
+          ]
+        ]
+      }
+    ],
+    "gate": [
+      {
+        "path": "src/models/hy-v4.cpp",
+        "edits": [
+          [
+            "    post = ggml_scale(ctx0, post, hparams.hc_magnitude);\n    post = ggml_scale_bias(ctx0, post, 1.0f, hparams.dsv4_hc_eps);",
+            "    // Same FP32 affine gate; one fewer tiny graph operation. FMA rounding\n    // is checked by the full-checkpoint logit gate, not assumed bitwise.\n    post = ggml_scale_bias(ctx0, post, hparams.hc_magnitude, hparams.dsv4_hc_eps);"
           ]
         ]
       }
